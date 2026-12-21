@@ -79,11 +79,12 @@ typedef CStreamInfoHead *(*fInfo)(fdk_handle);
 typedef s32 (*fSetParam)(fdk_handle, s32 param, s32 value);
 typedef void (*fClose)(fdk_handle);
 
-static struct {
-    int tried, ok;
+typedef struct {
+    int ok;
     fOpen open; fConfigRaw configRaw; fFill fill; fDecode decode;
     fInfo info; fSetParam setParam; fClose close;
-} F;
+} Fdk;
+static Fdk *F;    /* set once, by load_fdk */
 
 /* libopus */
 typedef void *(*oDecCreate)(s32 fs, s32 ch, s32 *err);
@@ -92,11 +93,12 @@ typedef void (*oDestroy)(void *st);
 typedef void *(*oEncCreate)(s32 fs, s32 ch, s32 application, s32 *err);
 typedef s32 (*oEncode)(void *st, const s16 *pcm, s32 frameSize, u8 *data, s32 maxBytes);
 typedef s32 (*oCtl)(void *st, s32 request, ...);
-static struct {
-    int tried, ok;
+typedef struct {
+    int ok;
     oDecCreate decCreate; oDecode decode; oDestroy decDestroy; oCtl decCtl;
     oEncCreate encCreate; oEncode encode; oDestroy encDestroy; oCtl encCtl;
-} O;
+} Opus;
+static Opus *O;   /* set once, by load_opus */
 #define OPUS_APPLICATION_VOIP 2048
 #define OPUS_RESET_STATE 4028
 
@@ -111,6 +113,8 @@ typedef struct {
     u32 magic;
     int kind;
     ASBD in, out;
+    const Fdk *fdk;      /* its functions (K_AAC_DEC) */
+    const Opus *opus;    /* its functions (K_OPUS_DEC, K_OPUS_ENC) */
     fdk_handle dec;      /* FDK (K_AAC_DEC) */
     void *op;            /* opus decoder or encoder */
     u32 encFrames;       /* K_OPUS_ENC: frames per packet */
@@ -121,46 +125,69 @@ typedef struct {
 } Conv;
 #define CONV_MAGIC 0x45563641u  /* EV6A */
 
-static int load_fdk(void)
+/*
+ * The codec libraries are loaded by whichever thread first needs them, and CarPlay opens its
+ * converters from more than one (Siri's decoder and the microphone's encoder together). Each
+ * thread loads into its own copy; the first to finish publishes it in F or O, and the others
+ * drop theirs. So no thread takes a load still under way for a failure or sees half of one, and
+ * what is published never changes. Each returns the functions, or 0 when the library isn't there;
+ * a converter keeps them, so only these two read F and O.
+ */
+static const Fdk *load_fdk(void)
 {
     static const char *libs[] = { "libstagefright_soft_aacdec.so", "libbt-codec_aac_dec.so" };
+    Fdk *f = __atomic_load_n(&F, __ATOMIC_ACQUIRE), *first = 0;
     unsigned i;
-    if (F.tried) return F.ok;
-    F.tried = 1;
-    for (i = 0; i < 2 && !F.ok; i++) {
+    if (f) return f->ok ? f : 0;
+    f = (Fdk *)calloc(1, sizeof(*f));
+    if (!f) return 0;
+    for (i = 0; i < 2 && !f->ok; i++) {
         void *h = dlopen(libs[i], 0);
         if (!h) continue;
-        F.open = (fOpen)dlsym(h, "aacDecoder_Open");
-        F.configRaw = (fConfigRaw)dlsym(h, "aacDecoder_ConfigRaw");
-        F.fill = (fFill)dlsym(h, "aacDecoder_Fill");
-        F.decode = (fDecode)dlsym(h, "aacDecoder_DecodeFrame");
-        F.info = (fInfo)dlsym(h, "aacDecoder_GetStreamInfo");
-        F.setParam = (fSetParam)dlsym(h, "aacDecoder_SetParam");
-        F.close = (fClose)dlsym(h, "aacDecoder_Close");
-        F.ok = F.open && F.configRaw && F.fill && F.decode && F.info && F.close;
-        LOGI("FDK from %s: %s", libs[i], F.ok ? "ok" : "missing symbols");
+        f->open = (fOpen)dlsym(h, "aacDecoder_Open");
+        f->configRaw = (fConfigRaw)dlsym(h, "aacDecoder_ConfigRaw");
+        f->fill = (fFill)dlsym(h, "aacDecoder_Fill");
+        f->decode = (fDecode)dlsym(h, "aacDecoder_DecodeFrame");
+        f->info = (fInfo)dlsym(h, "aacDecoder_GetStreamInfo");
+        f->setParam = (fSetParam)dlsym(h, "aacDecoder_SetParam");
+        f->close = (fClose)dlsym(h, "aacDecoder_Close");
+        f->ok = f->open && f->configRaw && f->fill && f->decode && f->info && f->close;
+        LOGI("FDK from %s: %s", libs[i], f->ok ? "ok" : "missing symbols");
     }
-    return F.ok;
+    if (!__atomic_compare_exchange_n(&F, &first, f, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        free(f);
+        f = first;
+    }
+    return f->ok ? f : 0;
 }
 
-static int load_opus(void)
+static const Opus *load_opus(void)
 {
+    Opus *o = __atomic_load_n(&O, __ATOMIC_ACQUIRE), *first = 0;
     void *h;
-    if (O.tried) return O.ok;
-    O.tried = 1;
+    if (o) return o->ok ? o : 0;
+    o = (Opus *)calloc(1, sizeof(*o));
+    if (!o) return 0;
     h = dlopen("libopus.so", 0);
-    if (!h) { LOGW("libopus.so not found"); return 0; }
-    O.decCreate = (oDecCreate)dlsym(h, "opus_decoder_create");
-    O.decode = (oDecode)dlsym(h, "opus_decode");
-    O.decDestroy = (oDestroy)dlsym(h, "opus_decoder_destroy");
-    O.decCtl = (oCtl)dlsym(h, "opus_decoder_ctl");
-    O.encCreate = (oEncCreate)dlsym(h, "opus_encoder_create");
-    O.encode = (oEncode)dlsym(h, "opus_encode");
-    O.encDestroy = (oDestroy)dlsym(h, "opus_encoder_destroy");
-    O.encCtl = (oCtl)dlsym(h, "opus_encoder_ctl");
-    O.ok = O.decCreate && O.decode && O.decDestroy && O.encCreate && O.encode && O.encDestroy;
-    LOGI("libopus: %s", O.ok ? "ok" : "missing symbols");
-    return O.ok;
+    if (h) {
+        o->decCreate = (oDecCreate)dlsym(h, "opus_decoder_create");
+        o->decode = (oDecode)dlsym(h, "opus_decode");
+        o->decDestroy = (oDestroy)dlsym(h, "opus_decoder_destroy");
+        o->decCtl = (oCtl)dlsym(h, "opus_decoder_ctl");
+        o->encCreate = (oEncCreate)dlsym(h, "opus_encoder_create");
+        o->encode = (oEncode)dlsym(h, "opus_encode");
+        o->encDestroy = (oDestroy)dlsym(h, "opus_encoder_destroy");
+        o->encCtl = (oCtl)dlsym(h, "opus_encoder_ctl");
+        o->ok = o->decCreate && o->decode && o->decDestroy && o->encCreate && o->encode && o->encDestroy;
+        LOGI("libopus: %s", o->ok ? "ok" : "missing symbols");
+    } else {
+        LOGW("libopus.so not found");
+    }
+    if (!__atomic_compare_exchange_n(&O, &first, o, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)) {
+        free(o);
+        o = first;
+    }
+    return o->ok ? o : 0;
 }
 
 static int opus_rate_ok(u32 sr)
@@ -213,18 +240,20 @@ static s32 new_aac_dec(const ASBD *in, const ASBD *out, void **outConv)
     u8 asc[2], *ascp[1];
     u32 ascl[1];
     int idx = sr_index(in->sampleRate);
-    if (idx < 0 || !load_fdk()) return kUnsupportedErr;
+    const Fdk *f = idx < 0 ? 0 : load_fdk();
+    if (!f) return kUnsupportedErr;
     c = conv_alloc(in, out, K_AAC_DEC);
     if (!c) return kNoMemoryErr;
-    c->dec = F.open(TT_MP4_RAW, 1);
+    c->fdk = f;
+    c->dec = f->open(TT_MP4_RAW, 1);
     if (!c->dec) { conv_free(c); return kNoMemoryErr; }
     /* AudioSpecificConfig: AAC-LC (2), sampling index, channel config */
     asc[0] = (u8)((2 << 3) | (idx >> 1));
     asc[1] = (u8)(((idx & 1) << 7) | (in->channelsPerFrame << 3));
     ascp[0] = asc; ascl[0] = 2;
-    if (F.configRaw(c->dec, ascp, ascl) != 0) {
+    if (f->configRaw(c->dec, ascp, ascl) != 0) {
         LOGW("ConfigRaw failed");
-        F.close(c->dec); conv_free(c);
+        f->close(c->dec); conv_free(c);
         return kUnsupportedErr;
     }
     LOGI("AAC-LC decoder up: %u Hz, %u ch, %u frames/packet", in->sampleRate,
@@ -237,10 +266,12 @@ static s32 new_opus_dec(const ASBD *in, const ASBD *out, void **outConv)
 {
     Conv *c;
     s32 err = 0;
-    if (!opus_rate_ok(in->sampleRate) || !load_opus()) return kUnsupportedErr;
+    const Opus *o = opus_rate_ok(in->sampleRate) ? load_opus() : 0;
+    if (!o) return kUnsupportedErr;
     c = conv_alloc(in, out, K_OPUS_DEC);
     if (!c) return kNoMemoryErr;
-    c->op = O.decCreate((s32)in->sampleRate, (s32)in->channelsPerFrame, &err);
+    c->opus = o;
+    c->op = o->decCreate((s32)in->sampleRate, (s32)in->channelsPerFrame, &err);
     if (!c->op || err != 0) { LOGW("opus_decoder_create err %d", err); conv_free(c); return kUnsupportedErr; }
     LOGI("Opus decoder up: %u Hz, %u ch", in->sampleRate, in->channelsPerFrame);
     *outConv = c;
@@ -251,16 +282,28 @@ static s32 new_opus_enc(const ASBD *in, const ASBD *out, void **outConv)
 {
     Conv *c;
     s32 err = 0;
-    if (!opus_rate_ok(out->sampleRate) || !load_opus()) return kUnsupportedErr;
+    const Opus *o = opus_rate_ok(out->sampleRate) ? load_opus() : 0;
+    if (!o) return kUnsupportedErr;
     c = conv_alloc(in, out, K_OPUS_ENC);
     if (!c) return kNoMemoryErr;
-    c->op = O.encCreate((s32)out->sampleRate, (s32)out->channelsPerFrame, OPUS_APPLICATION_VOIP, &err);
+    c->opus = o;
+    c->op = o->encCreate((s32)out->sampleRate, (s32)out->channelsPerFrame, OPUS_APPLICATION_VOIP, &err);
     if (!c->op || err != 0) { LOGW("opus_encoder_create err %d", err); conv_free(c); return kUnsupportedErr; }
     c->encFrames = opus_frames(out->sampleRate, out->framesPerPacket);
     LOGI("Opus encoder up: %u Hz, %u ch, %u frames/packet (asked %u)", out->sampleRate,
          out->channelsPerFrame, c->encFrames, out->framesPerPacket);
     *outConv = c;
     return 0;
+}
+
+/*
+ * 16-bit LPCM, the only width the converters write and read. A format that leaves bitsPerChannel
+ * 0 but whose frames are 2 bytes per channel (or unsized) is taken as 16-bit too.
+ */
+static int lpcm16(const ASBD *f)
+{
+    if (f->bitsPerChannel == 16) return 1;
+    return f->bitsPerChannel == 0 && (f->bytesPerFrame == 0 || f->bytesPerFrame == 2 * f->channelsPerFrame);
 }
 
 s32 ev6_AudioConverterNew(const ASBD *in, const ASBD *out, void **outConv)
@@ -273,11 +316,11 @@ s32 ev6_AudioConverterNew(const ASBD *in, const ASBD *out, void **outConv)
              in->channelsPerFrame, out->formatID, out->sampleRate, out->channelsPerFrame);
         return kUnsupportedErr;
     }
-    if (in->formatID == FMT_AAC && out->formatID == FMT_LPCM && out->bitsPerChannel == 16)
+    if (in->formatID == FMT_AAC && out->formatID == FMT_LPCM && lpcm16(out))
         return new_aac_dec(in, out, outConv);
-    if (in->formatID == FMT_OPUS && out->formatID == FMT_LPCM && out->bitsPerChannel == 16)
+    if (in->formatID == FMT_OPUS && out->formatID == FMT_LPCM && lpcm16(out))
         return new_opus_dec(in, out, outConv);
-    if (in->formatID == FMT_LPCM && out->formatID == FMT_OPUS && in->bitsPerChannel == 16)
+    if (in->formatID == FMT_LPCM && out->formatID == FMT_OPUS && lpcm16(in))
         return new_opus_enc(in, out, outConv);
     LOGW("unsupported conversion %08x -> %08x", in->formatID, out->formatID);
     return kUnsupportedErr;
@@ -290,9 +333,9 @@ s32 ev6_AudioConverterDispose(void *conv)
     LOGI("%s closed after %u packets (%u errors)",
          c->kind == K_AAC_DEC ? "AAC decoder" : c->kind == K_OPUS_DEC ? "Opus decoder" : "Opus encoder",
          c->packets, c->errors);
-    if (c->kind == K_AAC_DEC && c->dec) F.close(c->dec);
-    if (c->kind == K_OPUS_DEC && c->op) O.decDestroy(c->op);
-    if (c->kind == K_OPUS_ENC && c->op) O.encDestroy(c->op);
+    if (c->kind == K_AAC_DEC && c->dec) c->fdk->close(c->dec);
+    if (c->kind == K_OPUS_DEC && c->op) c->opus->decDestroy(c->op);
+    if (c->kind == K_OPUS_ENC && c->op) c->opus->encDestroy(c->op);
     conv_free(c);
     return 0;
 }
@@ -303,9 +346,9 @@ s32 ev6_AudioConverterReset(void *conv)
     if (!c || c->magic != CONV_MAGIC) return kParamErr;
     c->pcmFrames = 0;
     c->pcmPos = 0;
-    if (c->kind == K_AAC_DEC && F.setParam) F.setParam(c->dec, AAC_TPDEC_CLEAR_BUFFER, 1);
-    if (c->kind == K_OPUS_DEC && O.decCtl) O.decCtl(c->op, OPUS_RESET_STATE);
-    if (c->kind == K_OPUS_ENC && O.encCtl) O.encCtl(c->op, OPUS_RESET_STATE);
+    if (c->kind == K_AAC_DEC && c->fdk->setParam) c->fdk->setParam(c->dec, AAC_TPDEC_CLEAR_BUFFER, 1);
+    if (c->kind == K_OPUS_DEC && c->opus->decCtl) c->opus->decCtl(c->op, OPUS_RESET_STATE);
+    if (c->kind == K_OPUS_ENC && c->opus->encCtl) c->opus->encCtl(c->op, OPUS_RESET_STATE);
     return 0;
 }
 
@@ -330,7 +373,7 @@ static void decode_packet(Conv *c, u8 *data, u32 len)
     c->pcmPos = 0;
     c->pcmFrames = 0;
     if (c->kind == K_OPUS_DEC) {
-        s32 n = O.decode(c->op, data, (s32)len, c->pcm, MAX_FRAMES, 0);
+        s32 n = c->opus->decode(c->op, data, (s32)len, c->pcm, MAX_FRAMES, 0);
         c->packets++;
         if (n > 0) {
             c->pcmFrames = (u32)n;
@@ -342,10 +385,10 @@ static void decode_packet(Conv *c, u8 *data, u32 len)
         goto silence;
     }
     bufs[0] = data; sizes[0] = len; valid = len;
-    err = F.fill(c->dec, bufs, sizes, &valid);
-    if (err == 0) err = F.decode(c->dec, c->pcm, MAX_FRAMES * MAX_CH, 0);
+    err = c->fdk->fill(c->dec, bufs, sizes, &valid);
+    if (err == 0) err = c->fdk->decode(c->dec, c->pcm, MAX_FRAMES * MAX_CH, 0);
     c->packets++;
-    if (err == 0 && (si = F.info(c->dec)) != 0 && si->frameSize > 0 &&
+    if (err == 0 && (si = c->fdk->info(c->dec)) != 0 && si->frameSize > 0 &&
         (u32)si->frameSize <= MAX_FRAMES && (u32)si->numChannels == ch) {
         c->pcmFrames = (u32)si->frameSize;
         if (c->packets == 1)
@@ -394,7 +437,7 @@ static s32 fill_encode(Conv *c, InputProc proc, void *userData, u32 *ioPackets,
         {
             s32 nb;
             if (cap - used < 64) break;
-            nb = O.encode(c->op, c->pcm, (s32)c->encFrames, dst + used, (s32)(cap - used));
+            nb = c->opus->encode(c->op, c->pcm, (s32)c->encFrames, dst + used, (s32)(cap - used));
             c->pcmFrames = 0;
             c->packets++;
             if (nb <= 0) {

@@ -26,7 +26,7 @@ AUDIO=$LIBDIR/libCarPlayAudio.so
 UTILS=$LIBDIR/libCarPlayUtils.so
 CONV=$LIBDIR/libev6aac.so
 
-SUM_CONV=badc26bd4c40a1c3e543b733a8ec5028
+SUM_CONV=ad060524df74c583286186de0e9183c5
 AUDIO_RECIPE=carplay-audio-formats
 UTILS_RECIPE=carplay-utils-converter
 . "${LP_ROOT:-../..}/scripts/lpatch.sh"
