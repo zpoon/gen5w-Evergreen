@@ -110,14 +110,14 @@ check "it says it is back to stock" "post.log:1 am.calls:1 " "$(said 'back to st
 check "and /system is what it was" "" "$(changed)"
 
 # part 1 on its own in full mode: wireless CarPlay on, unless the owner wants CarPlay over USB
-part1() { (cd "$P/comp/1_projection" && EVG_MODE=full "$SH" scripts/post.sh) > "$T/part1.log" 2>&1 && echo done || echo failed; }
+part1() { (cd "$P/comp/1_projection" && EVG_MODE=full "$SH" scripts/post.sh) > "$T/part1.log" 2>&1 && echo ok || echo failed; }
 unit
-check "full mode: part 1 goes through" done "$(part1)"
+check "full mode: part 1 goes through" ok "$(part1)"
 check "and turns wireless CarPlay on" "$CP" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
 unit
 printf '[nemesis]\ntype=install\npath=packages/wireless.carplay.aa.zip\n' > "$T/root/storage/usb0/NEMESIS.data"
 : > "$T/root/storage/usb0/EVERGREEN-WIRED-CARPLAY"
-check "full mode with EVERGREEN-WIRED-CARPLAY: part 1 goes through" done "$(part1)"
+check "full mode with EVERGREEN-WIRED-CARPLAY: part 1 goes through" ok "$(part1)"
 check "and leaves wireless CarPlay off" "" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
 check "and the car's own line removing it stays" "-/system/etc/permissions/$CP" "$(grep carplay_wireless "$T/root/system/onebin/xq9_us/featurexml.cfg")"
 check "while wireless Android Auto goes on" "$AA" "$(cd "$T/root/system/etc/permissions" && ls "$AA" 2>/dev/null)"
