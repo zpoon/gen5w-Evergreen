@@ -75,11 +75,13 @@ said() { grep -c "$@" "$T/post.log" "$T/am.calls" | tr '\n' ' ' | sed "s|$T/||g"
 
 unit
 check "nothing fails: the install goes through" installed "$(FAIL_WRITE='' install)"
-check "and changes build.prop, featurexml.cfg and the feature files" \
-    "build.prop etc/permissions/$AA etc/permissions/$CP onebin/xq9_us/featurexml.cfg " "$(changed)"
+check "and changes build.prop, featurexml.cfg and the Android Auto feature file" \
+    "build.prop etc/permissions/$AA onebin/xq9_us/featurexml.cfg " "$(changed)"
+check "basic mode: wireless CarPlay stays off (#119): no feature file" "" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
+check "and the car's own line removing it stays" "-/system/etc/permissions/$CP" "$(grep carplay_wireless "$T/root/system/onebin/xq9_us/featurexml.cfg")"
 
 unit
-check "a feature file can't be written: the install fails" failed "$(FAIL_WRITE=etc/permissions/$CP install)"
+check "a feature file can't be written: the install fails" failed "$(FAIL_WRITE=etc/permissions/$AA install)"
 check "it says it is back to stock" "post.log:1 am.calls:1 " "$(said 'back to stock')"
 check "and /system is what it was" "" "$(changed)"
 

@@ -443,8 +443,18 @@ rewrite_featurexml() {
             \#*)
                 putline "$_line" >> "$_tmp" || return 1
                 ;;
+            # basic mode (no build for this car): the car's own line removing wireless
+            # CarPlay stays, see apply_all
+            *carplay_wireless.xml*)
+                if [ "$EVG_MODE" = basic ]; then
+                    putline "$_line" >> "$_tmp" || return 1
+                else
+                    putline "#${_line}" >> "$_tmp" || return 1
+                    _n=$((_n + 1))
+                fi
+                ;;
             # Korean firmware also removes the hotspot feature, so nothing ever starts Wi-Fi
-            *androidauto_wireless.xml*|*carplay_wireless.xml*|*wifihotspot.xml*)  # also matches CRLF lines
+            *androidauto_wireless.xml*|*wifihotspot.xml*)  # also matches CRLF lines
                 putline "#${_line}" >> "$_tmp" || return 1
                 _n=$((_n + 1))
                 ;;
@@ -629,7 +639,16 @@ apply_all() {
         log "SKIP featurexml"
     fi
     apply_perm "$AA_XML" || return 1
-    apply_perm "$CP_XML" || return 1
+    # Wireless CarPlay needs the CarPlay Bluetooth bridge (part 3), which basic mode doesn't
+    # install. With the feature on anyway, the car tells an iPhone on USB it does wireless
+    # CarPlay; the iPhone offers to switch to it, then tries only wireless, which never
+    # starts, and wired CarPlay is gone too (#119, a 2022 Palisade, LX2). So basic mode
+    # leaves it off: wireless Android Auto only.
+    if [ "$EVG_MODE" = basic ]; then
+        log "basic mode: wireless CarPlay left off (it needs this car's build)"
+    else
+        apply_perm "$CP_XML" || return 1
+    fi
     # what this install does to the Wi-Fi client pieces, for restore_all (#17):
     # wifi_client (client mode on), added.<xml> (a missing feature file added).
     # Each is written before its change, so restore_all also undoes one that failed half way.
