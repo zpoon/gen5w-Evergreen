@@ -437,14 +437,26 @@ rewrite_featurexml() {
     local _tmp="$BACKUP_DIR/rewrite.tmp"
     local _line
     local _n=0
+    local _wired=0
+    carplay_wired_only && _wired=1
     : > "$_tmp" || return 1
     while IFS= read -r _line || [ -n "$_line" ]; do
         case "$_line" in
             \#*)
                 putline "$_line" >> "$_tmp" || return 1
                 ;;
+            # CarPlay over USB only (basic mode, or the owner's choice): the car's own
+            # line removing wireless CarPlay stays, see apply_all
+            *carplay_wireless.xml*)
+                if [ "$_wired" = 1 ]; then
+                    putline "$_line" >> "$_tmp" || return 1
+                else
+                    putline "#${_line}" >> "$_tmp" || return 1
+                    _n=$((_n + 1))
+                fi
+                ;;
             # Korean firmware also removes the hotspot feature, so nothing ever starts Wi-Fi
-            *androidauto_wireless.xml*|*carplay_wireless.xml*|*wifihotspot.xml*)  # also matches CRLF lines
+            *androidauto_wireless.xml*|*wifihotspot.xml*)  # also matches CRLF lines
                 putline "#${_line}" >> "$_tmp" || return 1
                 _n=$((_n + 1))
                 ;;
@@ -547,6 +559,20 @@ wifi_client_wanted() {
     return 1
 }
 
+# CarPlay over USB only: the owner's choice (an empty EVERGREEN-WIRED-CARPLAY next to our
+# NEMESIS.data on the install drive), or basic mode, which has no CarPlay bridge (#119).
+# Everything else still installs: wireless Android Auto, turn-by-turn, and CarPlay's EV
+# routing for Apple Maps, which comes through the same iAP2 session over USB.
+carplay_wired_only() {
+    local _d
+    [ "$EVG_MODE" = basic ] && return 0
+    for _d in /storage/usb0 /storage/usb1 /storage/usb2 /mnt/media_rw/usb0 /mnt/media_rw/usb1 /mnt/media_rw/usb2; do
+        [ -f "$_d/EVERGREEN-WIRED-CARPLAY" ] || continue
+        grep -q 'wireless\.carplay\.aa\.zip' "$_d/NEMESIS.data" 2>/dev/null && return 0
+    done
+    return 1
+}
+
 kick_apps() {
     am force-stop com.daudio.app.phoneprojection 2>/dev/null || true
     am force-stop com.daudio.app.dipo 2>/dev/null || true
@@ -629,7 +655,18 @@ apply_all() {
         log "SKIP featurexml"
     fi
     apply_perm "$AA_XML" || return 1
-    apply_perm "$CP_XML" || return 1
+    # With the wireless CarPlay feature on, the car tells an iPhone on USB it does wireless
+    # CarPlay; once the owner accepts, the iPhone uses only wireless. Left off:
+    # - in basic mode, which has no CarPlay bridge (part 3), so wireless never starts and
+    #   wired CarPlay was gone too (#119, a 2022 Palisade, LX2): wireless Android Auto only;
+    # - when the owner wants CarPlay over USB (EVERGREEN-WIRED-CARPLAY on the install drive).
+    if [ "$EVG_MODE" = basic ]; then
+        log "basic mode: wireless CarPlay left off (it needs this car's build)"
+    elif carplay_wired_only; then
+        log "EVERGREEN-WIRED-CARPLAY on the install drive: wireless CarPlay left off (CarPlay over USB)"
+    else
+        apply_perm "$CP_XML" || return 1
+    fi
     # what this install does to the Wi-Fi client pieces, for restore_all (#17):
     # wifi_client (client mode on), added.<xml> (a missing feature file added).
     # Each is written before its change, so restore_all also undoes one that failed half way.
