@@ -79,8 +79,8 @@
    ],
    "firmware": "US 260507 · CA 260206",
    "priority": true,
-   "note": "SG2EV, SG2HEV and SG2PHEV.USA: likely to take the universal build",
-   "notes": "US cars on SG2 (SG2EV, SG2HEV, SG2PHEV.USA): the CarPlay, Android Auto and iAP2 apps are byte for byte the Kia Sportage's (US 260507) in another project's published file lists, so the universal build should install in full mode. The installer also checks the car navigation app and the Android Auto library, which those lists don't cover, and stays in basic mode if either differs. Other cars: wireless Android Auto installs now (basic mode); turn-by-turn and wireless CarPlay need one owner's report."
+   "note": "SG2EV, SG2HEV and SG2PHEV.USA: likely to take the universal build; SG225PHEV.USA on 261020: installs in full mode, but the one car tested has no working Wi-Fi",
+   "notes": "US cars on SG2 (SG2EV, SG2HEV, SG2PHEV.USA): the CarPlay, Android Auto and iAP2 apps are byte for byte the Kia Sportage's (US 260507) in another project's published file lists, so the universal build should install in full mode. The installer also checks the car navigation app and the Android Auto library, which those lists don't cover, and stays in basic mode if either differs. The 2025 Plug-in Hybrid (SG225PHEV.USA) on 261020 runs the Ioniq 6's app code and Android Auto library (an owner's report), so the universal build matches it and installs in full mode on the car. Wireless CarPlay and Android Auto can't work on the one car tested, though: its Wi-Fi chip never responds (kernel log: failed to power up DHD generic adapter, max retry reached; no SDIO card), and its factory settings leave the hotspot feature out. Other cars: wireless Android Auto installs now (basic mode); turn-by-turn and wireless CarPlay need one owner's report."
   },
   {
    "brand": "Kia",

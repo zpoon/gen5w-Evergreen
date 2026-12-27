@@ -57,7 +57,7 @@ On a unit whose product id isn't in `cars`, the installer takes the code md5 of 
 
 After a new port, add its code to the universal list too: `tools/mkuniversal.py <stock dir> <set>` (lines for code already listed are replaced). EV builds (`+ev`) stay per car.
 
-The list holds more than one version of an app: 260507 (from `neev`) and 260903 (from `lx2pe`: GPM, DiPO and the navigation app; iAP2 is the same code on both). Each app is matched on its own, so a car whose apps mix versions (as the Palisade's do: 260903 GPM, DiPO and navigation with the 260507 iAP2) still gets the full build, each app patched for its own code.
+The list holds more than one version of an app: 260507 (from `neev`), 260903 (from `lx2pe`: GPM, DiPO and the navigation app) and the Ioniq 6's 260903 (from `ceev`: its own GPM, DiPO and navigation code, and its Android Auto library); iAP2 is the same code on all of them. The Ioniq 6's code is also on the Ioniq 6 Canada 260903 (#130) and the Kia Niro Plug-in Hybrid US 261020 (`SG225PHEV.USA`, #131). Each app is matched on its own, so a car whose apps mix versions (as the Palisade's do: 260903 GPM, DiPO and navigation with the 260507 iAP2) still gets the full build, each app patched for its own code.
 
 ## Optional fixes (`common/optional`)
 
