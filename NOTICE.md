@@ -2,7 +2,7 @@
 
 ## Evergreen
 
-Evergreen is a community fork of HMG Leafia Plus by VysseCodes (https://github.com/VysseCodes/HMG-Leafia-Plus), GPL-3.0, maintained by zpoon. Everything below describes HMG Leafia Plus as it was forked; Evergreen keeps the same licences.
+Evergreen is a community fork of HMG Leafia Plus by VysseCodes (https://github.com/VysseCodes/HMG-Leafia-Plus), GPL-3.0, maintained by Nicholas Torkos (zpoon). Everything below describes HMG Leafia Plus as it was forked; Evergreen keeps the same licences.
 
 ## egmp-aa-ev-feat (EV features, permission)
 
