@@ -146,7 +146,7 @@ The most useful help is **reports from new cars**, **test results from real cars
 
 ## Credits and licences
 
-- Evergreen is maintained by [zpoon](https://github.com/zpoon). It started as a fork of [HMG Leafia Plus](https://github.com/VysseCodes/HMG-Leafia-Plus) by [VysseCodes](https://github.com/VysseCodes) (now archived). If that work helped you, you can support its author through [GitHub Sponsors](https://github.com/sponsors/VysseCodes) or [Ko-fi](https://ko-fi.com/vyssecodes).
+- Evergreen is maintained by Nicholas Torkos ([zpoon](https://github.com/zpoon)). It started as a fork of [HMG Leafia Plus](https://github.com/VysseCodes/HMG-Leafia-Plus) by [VysseCodes](https://github.com/VysseCodes) (now archived). If that work helped you, you can support its author through [GitHub Sponsors](https://github.com/sponsors/VysseCodes) or [Ko-fi](https://ko-fi.com/vyssecodes).
 - Hyundai Ioniq 5 US 260903 support by [gdonaldson1676](https://github.com/gdonaldson1676).
 - EV features: [egmp-aa-ev-feat](https://github.com/willemcvu/egmp-aa-ev-feat) by [willemcvu](https://github.com/willemcvu), included with their permission (see `NOTICE.md`).
 - CarPlay EV routing: [egmp-carplay-ev-routing](https://github.com/isaacwisdom/egmp-carplay-ev-routing) by [Isaac Wisdom](https://github.com/isaacwisdom) (GPL-3.0-or-later), with the identification code from HMG-API's wireless mod (see `NOTICE.md`).
