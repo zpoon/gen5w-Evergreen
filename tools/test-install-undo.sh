@@ -75,11 +75,13 @@ said() { grep -c "$@" "$T/post.log" "$T/am.calls" | tr '\n' ' ' | sed "s|$T/||g"
 
 unit
 check "nothing fails: the install goes through" installed "$(FAIL_WRITE='' install)"
-check "and changes build.prop, featurexml.cfg and the feature files" \
-    "build.prop etc/permissions/$AA etc/permissions/$CP onebin/xq9_us/featurexml.cfg " "$(changed)"
+check "and changes build.prop, featurexml.cfg and the Android Auto feature file" \
+    "build.prop etc/permissions/$AA onebin/xq9_us/featurexml.cfg " "$(changed)"
+check "basic mode: wireless CarPlay stays off (#119): no feature file" "" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
+check "and the car's own line removing it stays" "-/system/etc/permissions/$CP" "$(grep carplay_wireless "$T/root/system/onebin/xq9_us/featurexml.cfg")"
 
 unit
-check "a feature file can't be written: the install fails" failed "$(FAIL_WRITE=etc/permissions/$CP install)"
+check "a feature file can't be written: the install fails" failed "$(FAIL_WRITE=etc/permissions/$AA install)"
 check "it says it is back to stock" "post.log:1 am.calls:1 " "$(said 'back to stock')"
 check "and /system is what it was" "" "$(changed)"
 
@@ -106,5 +108,18 @@ unit "$HOTSPOT"
 check "firmware without the hotspot feature, the Wi-Fi feature file can't be written: the install fails" failed "$(FAIL_WRITE=etc/permissions/$WIFI install)"
 check "it says it is back to stock" "post.log:1 am.calls:1 " "$(said 'back to stock')"
 check "and /system is what it was" "" "$(changed)"
+
+# part 1 on its own in full mode: wireless CarPlay on, unless the owner wants CarPlay over USB
+part1() { (cd "$P/comp/1_projection" && EVG_MODE=full "$SH" scripts/post.sh) > "$T/part1.log" 2>&1 && echo ok || echo failed; }
+unit
+check "full mode: part 1 goes through" ok "$(part1)"
+check "and turns wireless CarPlay on" "$CP" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
+unit
+printf '[nemesis]\ntype=install\npath=packages/wireless.carplay.aa.zip\n' > "$T/root/storage/usb0/NEMESIS.data"
+: > "$T/root/storage/usb0/EVERGREEN-WIRED-CARPLAY"
+check "full mode with EVERGREEN-WIRED-CARPLAY: part 1 goes through" ok "$(part1)"
+check "and leaves wireless CarPlay off" "" "$(cd "$T/root/system/etc/permissions" && ls "$CP" 2>/dev/null)"
+check "and the car's own line removing it stays" "-/system/etc/permissions/$CP" "$(grep carplay_wireless "$T/root/system/onebin/xq9_us/featurexml.cfg")"
+check "while wireless Android Auto goes on" "$AA" "$(cd "$T/root/system/etc/permissions" && ls "$AA" 2>/dev/null)"
 
 [ "$fail" = 0 ] && echo "install undo: PASS" || { echo "install undo: FAIL"; exit 1; }

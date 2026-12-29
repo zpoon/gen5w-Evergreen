@@ -41,6 +41,8 @@ If the car isn't listed under Vehicles, remove it on both sides (the iPhone from
 
 Don't want the EV features (Android Auto and CarPlay)? Put an empty file named `EVERGREEN-NO-EV` next to `NEMESIS.data` on the install drive.
 
+Prefer CarPlay over USB (lower latency, and it charges the phone)? Put an empty file named `EVERGREEN-WIRED-CARPLAY` next to `NEMESIS.data`. Wireless CarPlay stays off, so the iPhone keeps using the cable; everything else installs as usual, including turn-by-turn and the EV features in Apple Maps. If you already switched your iPhone to wireless CarPlay for this car, choose Forget This Car in the iPhone's CarPlay settings first.
+
 ### Fixes for problems in the stock software
 - **USB drives no longer block wireless Android Auto.** On stock software, plugging in a USB drive can lock out wireless Android Auto until the head unit restarts.
 - **No more CarPlay crash when the phone reconnects** after a dropped connection.

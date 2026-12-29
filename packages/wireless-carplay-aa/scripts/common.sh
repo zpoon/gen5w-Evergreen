@@ -63,7 +63,8 @@ part_name() {
 run_part() {
     [ -f "comp/$1/scripts/$2.sh" ] || return 0
     log "== $(part_name $1): $2"
-    ( cd "comp/$1" && /system/bin/sh "scripts/$2.sh" )
+    # the parts run in their own shell: EVG_MODE tells them full or basic mode
+    ( cd "comp/$1" && EVG_MODE="$MODE" /system/bin/sh "scripts/$2.sh" )
 }
 
 check_legacy() {
