@@ -171,6 +171,15 @@ done
 # Wi-Fi client on? It shares the chip (and channel) with the projection hotspot
 rsay "wificlient $(wifi_client)"
 
+# the projection on/off switches (numbers only). On US/Canadian units the CarPlay app
+# (DiPO, isCarPlayEnabled) starts wired CarPlay only while carplay_information is 1, and
+# the car's Phone Projection settings and pop-ups rewrite it; elsewhere it reads
+# phoneprojection_setting_enable_usb_cable instead. To see why wired CarPlay stops.
+for _k in carplay_information carplay_information_dr1 carplay_information_dr2 \
+          phoneprojection_setting_enable_usb_cable phoneprojection_setting_enable_wireless; do
+    rsay "ppsetting $_k=$(settings get system "$_k" 2>/dev/null || echo unknown)"
+done
+
 rm -f "$LP"
 rsay "end"
 
