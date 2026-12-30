@@ -24,15 +24,31 @@ run() {   # run <states...>: first state before pass 1, the rest after each pass
     rm -f "$T/toasts" "$T/out" "$T/asked"; echo 0 > "$T/n"
     : > "$T/states"; for s in "$@"; do echo "$s" >> "$T/states"; done
     "$T/bin/sleep"
-    WIFIWARN_REPEAT=1 WIFIWARN_PASSES=$# "$SH" "$T/warn.sh" >> "$T/out" 2>&1
+    WIFIWARN_DB="$T/settings.db" WIFIWARN_STAMP="$T/stamp" WIFIWARN_REPEAT=1 WIFIWARN_PASSES=$# "$SH" "$T/warn.sh" >> "$T/out" 2>&1
 }
 toasts() { [ -f "$T/toasts" ] && grep -c TOAST "$T/toasts" || echo 0; }
 asked() { [ -f "$T/asked" ] && grep -c asked "$T/asked" || echo 0; }
 
 run 0 0 0
 ok "client off: no pop-up" '[ "$(toasts)" = 0 ]'
-ok "not opted in: Android asked once a pass" '[ "$(asked)" = 3 ]'
+ok "no settings file to look at: Android asked once a pass" '[ "$(asked)" = 3 ]'
 ok "polls once a minute" 'grep -q "^POLL_S=\${WIFIWARN_POLL_S:-60}$" "$ROOT/packages/wireless-carplay-aa/svc/wifi-client-warn.sh"'
+# with Android's settings file there: asked only when it has been written to (here: dated later than our last look)
+old() { touch -d '2020-01-01' "$T/settings.db"; rm -f "$T/settings.db-wal"; }
+printf '#!/bin/sh\nw=$(cat %s/wifi_on 2>/dev/null)\n%s/bin/sleep0\n[ -f %s/settings.db ] || exit 0\n[ "$w" = "$(cat %s/wifi_on 2>/dev/null)" ] || touch -d "+1 hour" "%s/$(cat %s/which)"\n' "$T" "$T" "$T" "$T" "$T" "$T" > "$T/bin/sleep1"
+chmod +x "$T/bin/sleep1"; mv "$T/bin/sleep" "$T/bin/sleep0"; mv "$T/bin/sleep1" "$T/bin/sleep"
+echo settings.db > "$T/which"; : > "$T/settings.db"; quiet() { rm -f "$T/wifi_on"; echo "$1" > "$T/wifi_on"; old; }
+quiet 0; run 0 0 0 0 0 0
+ok "settings not written to: asked once in six passes" '[ "$(asked)" = 1 ] && [ "$(toasts)" = 0 ]'
+quiet 0; run 0 0 0 0 0 0 0 0 0 0 0 0
+ok "and every ten passes anyway" '[ "$(asked)" = 2 ]'
+quiet 1; run 1 1 1 1
+ok "on at boot, nothing written since: still one pop-up" '[ "$(toasts)" = 1 ] && [ "$(asked)" = 1 ]'
+quiet 0; run 0 0 0 1 1
+ok "switched on later: seen at the next pass" '[ "$(toasts)" = 1 ] && grep -q "switched on: warned" "$T/out"'
+echo settings.db-wal > "$T/which"; quiet 0; run 0 0 0 1 1
+ok "also when only its write-ahead file changed" '[ "$(toasts)" = 1 ]'
+rm -f "$T/settings.db" "$T/settings.db-wal"
 run down down 0
 ok "Android down: no pop-up and no error" '[ "$(toasts)" = 0 ] && ! grep -qi "not found\|error" "$T/out"'
 run 1 1 1 1
@@ -54,6 +70,6 @@ ok "opted in with LEAFIA-WIFI-CLIENT: no pop-up" '[ "$(toasts)" = 0 ]'
 ok "opted in: Android never asked (settings starts a VM)" '[ "$(asked)" = 0 ]'
 rm -f "$T/data/nemesis/backup/wireless.projection/wifi_client"
 rm -f "$T/toasts"; echo 0 > "$T/n"; printf '0\n1\n1\n' > "$T/states"; "$T/bin/sleep"
-WIFIWARN_PASSES=3 "$SH" "$T/warn.sh" > "$T/out" 2>&1
+WIFIWARN_STAMP="$T/stamp" WIFIWARN_PASSES=3 "$SH" "$T/warn.sh" > "$T/out" 2>&1
 ok "default: each warning is sent 3 times in a row (about 10 s on screen)" '[ "$(toasts)" = 3 ]'
 [ $fail = 0 ]
